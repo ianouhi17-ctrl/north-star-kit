@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook：注入 CHARTER 主线横幅。
+"""UserPromptSubmit hook: inject the CHARTER north-star banner.
 
-CHARTER.md 只读；全部可变状态在 sidecar（默认 ~/.claude/state/charter/<session_id>.json）。
-fail-open：任何异常静默退出 0，绝不阻塞会话。stdout 会被注入为会话上下文。
+CHARTER.md is strictly read-only to this hook; all mutable state lives in a
+sidecar file (default: ~/.claude/state/charter/<session_id>.json).
+Fail-open: any exception exits 0 silently — the banner may be lost, but the
+session must never break. stdout is injected into the session context.
+
+Note: the parsed markers (第N轮 / 更新于 / section headers) and the banner
+strings are protocol strings shared with the Chinese CHARTER template in
+skills/realign/CHARTER_TEMPLATE.md — translate both together or neither.
 """
 import json
 import os
@@ -26,7 +32,7 @@ def state_dir():
 
 
 def atomic_write(path, data):
-    """temp + rename 原子替换；kill -9 也不产生半截文件。"""
+    """temp file + rename; even kill -9 never leaves a half-written file."""
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
@@ -40,7 +46,7 @@ def atomic_write(path, data):
 
 
 def cleanup_stale(now=None):
-    """删除 mtime 超过 SIDECAR_TTL_DAYS 的 sidecar，防状态目录无限累积。"""
+    """Delete sidecars older than SIDECAR_TTL_DAYS so the state dir never grows unbounded."""
     now = now or time.time()
     d = state_dir()
     if not os.path.isdir(d):
@@ -57,7 +63,7 @@ def cleanup_stale(now=None):
 
 
 def parse_charter(text):
-    """返回 (north_star, last_log_turn, updated_date)；解析不到的项为 None。"""
+    """Return (north_star, last_log_turn, updated_date); unparsed items are None."""
     ns = None
     m = re.search(r"^##\s*🎯[^\n]*\n+([^\n#<][^\n]*)", text, re.M)
     if m:
@@ -79,7 +85,7 @@ def parse_charter(text):
 
 
 def build_banner(sidecar_path, today=None):
-    """读 sidecar → 读 charter（只读）→ 返回横幅文本；不适用时返回 None。"""
+    """Read sidecar → read charter (read-only) → return banner text, or None if not applicable."""
     try:
         with open(sidecar_path, encoding="utf-8") as f:
             sc = json.load(f)
@@ -87,6 +93,7 @@ def build_banner(sidecar_path, today=None):
         return None
     charter_path = sc.get("charter_path", "")
     if not os.path.isfile(charter_path):
+        # Loud, never silent: a bound session whose anchor vanished is a broken state.
         return (
             "⚠️ 锚点绑定失效：{} 不存在或不可读。主线状态未知——"
             "请修复绑定或运行 /realign 重建。".format(charter_path)
@@ -105,6 +112,8 @@ def build_banner(sidecar_path, today=None):
         last_align, ns, turn, turn - last_align)]
     today = today or date.today()
     log_ref = log_turn if log_turn is not None else last_align
+    # At most one ⚠️ line; staleness of the decision log outranks everything
+    # (a stale log means the headline itself can no longer be trusted).
     if turn - log_ref > LOG_STALE_TURNS:
         lines.append("⚠️ 决策日志 {}+ 轮未更新，锚点可能陈旧，"
                      "别信上面那行——建议 /realign".format(LOG_STALE_TURNS))
@@ -132,7 +141,7 @@ def main():
         if banner:
             print(banner)
     except Exception:
-        pass  # fail-open：横幅可以丢，会话不能断
+        pass  # fail-open: losing the banner is fine, breaking the session is not
 
 
 if __name__ == "__main__":

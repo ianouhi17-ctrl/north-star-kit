@@ -13,7 +13,7 @@ sys.path.insert(0, REPO)
 
 @pytest.fixture
 def state_dir(tmp_path, monkeypatch):
-    """隔离的 sidecar 状态目录，替代 ~/.claude/state/charter。"""
+    """Isolated sidecar state dir, standing in for ~/.claude/state/charter."""
     d = tmp_path / "state"
     d.mkdir()
     monkeypatch.setenv("CHARTER_STATE_DIR", str(d))
@@ -21,7 +21,7 @@ def state_dir(tmp_path, monkeypatch):
 
 
 def run_hook(payload, state_dir):
-    """以真实调用方式（子进程 + stdin JSON）跑 hook，返回 (stdout, returncode)。"""
+    """Run the hook the way the harness does (subprocess + JSON on stdin); return (stdout, returncode)."""
     env = dict(os.environ, CHARTER_STATE_DIR=str(state_dir))
     proc = subprocess.run(
         [sys.executable, HOOK],

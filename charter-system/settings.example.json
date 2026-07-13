@@ -1,5 +1,5 @@
 {
-  "_说明": "把下面的 hooks 段合并进你的 ~/.claude/settings.json，并把 <KIT_PATH> 换成本仓库的绝对路径",
+  "_note": "Merge the hooks block below into your ~/.claude/settings.json, replacing <KIT_PATH> with the absolute path of this repo",
   "hooks": {
     "UserPromptSubmit": [
       {
